@@ -49,7 +49,7 @@ TritonAscendBackend().implement = swish_fwd_npu
 
 把swish_fwd的TritonAscendBackend实例注册到函数注册表中
 
-## register逻辑
+## register 逻辑
 ```python
 def register(
     entry_point: Callable | str,
@@ -132,7 +132,7 @@ def swish_fwd_npu(...):
     ...
 ```
 
-## dispatch逻辑
+## dispatch 逻辑
 backend.py
 ```
 def dispatch(entry_point: F | str) -> F | Callable[[F], F]:
