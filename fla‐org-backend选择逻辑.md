@@ -50,7 +50,37 @@ TritonAscendBackend().implement = swish_fwd_npu
 把swish_fwd的TritonAscendBackend实例注册到函数注册表中
 
 ## register逻辑
+```python
+def register(
+    entry_point: Callable | str,
+    *,
+    backend: type[BaseBackend] | None = None,
+    verifier: Callable | None = None,
+    env_var: str | None = None,
+) -> Callable[[F], F]:
+    """Register an implementation or adapter for a dispatched function or operation name."""
+    def decorator(implementation: F) -> F:
+        if _DISPATCH_DISABLED and not isinstance(entry_point, str):
+            return implementation
+        if isinstance(implementation, type):
+            registered_backend = implementation()
+            if backend is not None and backend.backend_type != registered_backend.backend_type:
+                raise ValueError('The registration backend must match the adapter backend_type')
+        else:
+            registered_backend = backend() if backend is not None else BaseBackend()
+            registered_backend.implementation = implementation
+        registered_backend.verifier = verifier
+        if env_var is not None:
+            registered_backend.env_var = env_var
+        if isinstance(entry_point, str):
+            registry = _get_operation_registry(operation=entry_point)
+        else:
+            registry = _function_registries[unwrap(entry_point)]
+        registry.register(registered_backend)
+        return implementation
 
+    return decorator
+```
 
 # dispatch
 ## dispatch 用法
@@ -103,3 +133,61 @@ def swish_fwd_npu(...):
 ```
 
 ## dispatch逻辑
+backend.py
+```
+def dispatch(entry_point: F | str) -> F | Callable[[F], F]:
+    """Allow backends to register replacements while retaining the original fallback."""
+    if isinstance(entry_point, str):
+        return _load_operation_registry(operation=entry_point).dispatch
+    if _DISPATCH_DISABLED:
+        return entry_point
+    registry = BackendRegistry(entry_point.__module__)
+    _function_registries[unwrap(entry_point)] = registry
+
+    return registry.dispatch(entry_point)
+```
+
+backend.py/BackendRegistry
+```python
+def dispatch(self, default_function: F) -> F:
+        """Select the first eligible backend, falling back to the decorated function."""
+        if _DISPATCH_DISABLED:
+            return default_function
+        function_name = default_function.__name__
+
+        @wraps(default_function)
+        def wrapper(*args, **kwargs) -> Any:
+            for backend in self._get_sorted_backends():
+                # avoid backend.can_use(): its @cache wrapper breaks torch.compile tracing.
+                if not (backend.is_available() and backend.is_enabled()):
+                    continue
+
+                accepted, reason = backend.verify(function_name, *args, **kwargs)
+                if not accepted:
+                    rejection_key = f"{self.operation_name}:{function_name}:{backend.backend_type}:fail"
+                    if rejection_key not in self._logged:
+                        self._logged.add(rejection_key)
+                        logger.info(
+                            f"[FLA Backend] {self.operation_name}.{function_name} -> {backend.backend_type} "
+                            f"rejected: {reason}"
+                        )
+                    continue
+
+                implementation = backend.get_implementation(function_name)
+                if implementation is None:
+                    continue
+
+                result = implementation(*args, **kwargs)
+
+                log_key = f"{self.operation_name}:{function_name}:{backend.backend_type}"
+                if log_key not in self._logged:
+                    self._logged.add(log_key)
+                    logger.info(f"[FLA Backend] {self.operation_name}.{function_name} -> {backend.backend_type}")
+
+                return result
+
+            return default_function(*args, **kwargs)
+
+        # runtime backend selection must stay outside torch.compile graphs.
+        return torch.compiler.disable(wrapper)
+```
