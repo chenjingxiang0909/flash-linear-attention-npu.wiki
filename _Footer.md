@@ -5,6 +5,4 @@
 
 📦 仓库：[flash-linear-attention-npu](https://github.com/chenjingxiang96/flash-linear-attention-npu)
 ✍️ 维护人：陈景翔
-⏱ 最后更新：自动跟随 Wiki 页面编辑时间
-
 ---
