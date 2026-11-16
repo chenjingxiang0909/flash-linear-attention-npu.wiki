@@ -69,7 +69,7 @@ byte_address = base + element_offset × sizeof(dtype)
 
 对 `C[M,N] = A[M,K] @ B[K,N]`，Cube 从 L0A 和 L0B 读取操作数，在 L0C 保存累加结果。Ascend 950PR/950DT 的常规组合为 **Nz × Zn → Nz**。Atlas A2/A3 的常规组合为 **Zz × Zn → Nz**，其中 Zz 的块间和块内都按行优先。为 GM、UB、L1、L0 的每一段搬运分别记录实际 layout 和 stride。 [CANN 产品格式组合](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/910/API/ascendcopapi/docs/api/SIMD-API/cube_compute_ISASI/%E7%9F%A9%E9%98%B5%E8%AE%A1%E7%AE%97%E5%88%86%E5%BD%A2%E4%BB%8B%E7%BB%8D/%E5%85%B3%E9%94%AE%E5%88%86%E5%BD%A2%E6%A0%BC%E5%BC%8F%E8%AF%A6%E8%A7%A3.md) · [Mmad 接口](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/910beta2/API/ascendcopapi/atlasascendc_api_07_0249.html)
 
-## 为什么需要 Nz 和 Zn
+# 为什么需要 Nz 和 Zn
 
 从连续行主序 ND 矩阵里取一个与分形边界对齐的 **16×16 块**。如果矩阵行宽 `N > 16`，块内每行的 16 个元素连续，但相邻两段的起点相差 `N` 个元素，中间隔着 `N − 16` 个块外元素。整个块因此分散在 **16 段地址**上。
 
